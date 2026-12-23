@@ -37,7 +37,7 @@ const PORT = parseInt(getArg('port', '9334'), 10);
 const HOST = getArg('host', process.env.OBC_HOST || '127.0.0.1');
 
 const PINNED_ORIGINS = (process.env.OBC_ALLOWED_ORIGINS || '')
-  .split(',').map((o) => o.trim()).filter(Boolean);
+  .split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
 
 function isAllowedOrigin(origin) {
   // Local agents (Node `ws` client, Python websockets, etc.) send no Origin.
@@ -133,6 +133,10 @@ const wss = new WebSocketServer({
 });
 
 log(`Bridge server listening on ws://${HOST}:${PORT}`);
+if (!['127.0.0.1', 'localhost', '::1'].includes(HOST)) {
+  log(`WARNING: bridge is bound to non-loopback host ${HOST}. The Origin check only stops ` +
+    'web pages; any machine that can reach this address can control your browser.');
+}
 
 wss.on('connection', (ws) => {
   // We don't know yet if this is the extension or an agent.
