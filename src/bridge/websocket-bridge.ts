@@ -168,7 +168,7 @@ export class WebSocketBridge {
     }
 
     try {
-      this.ws = new WebSocket(`ws://localhost:${this.port}`);
+      this.ws = new WebSocket(`ws://127.0.0.1:${this.port}`);
     } catch {
       // Constructor can throw on invalid URL — shouldn't happen but be safe
       return;

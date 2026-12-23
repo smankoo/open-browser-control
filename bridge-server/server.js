@@ -8,7 +8,14 @@
  * session so the extension can route actions to the correct tab group.
  *
  * Usage:
- *   node server.js [--port 9334]
+ *   node server.js [--port 9334] [--host 127.0.0.1]
+ *
+ * Security: by default the bridge binds to 127.0.0.1 only and rejects any
+ * WebSocket handshake whose Origin is a web page. Browsers let any site open
+ * ws://localhost, so without this check a page you visit could drive your
+ * browser. Allowed: no Origin (local CLI/MCP agents) and browser-extension
+ * origins (chrome-extension://, moz-extension://). Set
+ * OBC_ALLOWED_ORIGINS=origin1,origin2 to pin exact origins instead.
  *
  * Connection protocol:
  *   1. Browser extension connects (identified by first message being an event)
@@ -27,6 +34,17 @@ function getArg(name, defaultValue) {
 }
 
 const PORT = parseInt(getArg('port', '9334'), 10);
+const HOST = getArg('host', process.env.OBC_HOST || '127.0.0.1');
+
+const PINNED_ORIGINS = (process.env.OBC_ALLOWED_ORIGINS || '')
+  .split(',').map((o) => o.trim()).filter(Boolean);
+
+function isAllowedOrigin(origin) {
+  // Local agents (Node `ws` client, Python websockets, etc.) send no Origin.
+  if (!origin) return true;
+  if (PINNED_ORIGINS.length) return PINNED_ORIGINS.includes(origin);
+  return origin.startsWith('chrome-extension://') || origin.startsWith('moz-extension://');
+}
 
 // ─── Message Validation ─────────────────────────────────────────────────────
 
@@ -104,9 +122,17 @@ setInterval(reapExpiredPending, 1000);
 
 // ─── WebSocket Server ────────────────────────────────────────────────────────
 
-const wss = new WebSocketServer({ port: PORT });
+const wss = new WebSocketServer({
+  host: HOST,
+  port: PORT,
+  verifyClient: ({ origin }, done) => {
+    if (isAllowedOrigin(origin)) return done(true);
+    log(`Rejected connection from origin ${origin}`);
+    done(false, 403, 'Forbidden origin');
+  },
+});
 
-log(`Bridge server listening on ws://localhost:${PORT}`);
+log(`Bridge server listening on ws://${HOST}:${PORT}`);
 
 wss.on('connection', (ws) => {
   // We don't know yet if this is the extension or an agent.
